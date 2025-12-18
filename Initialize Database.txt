@@ -1,0 +1,97 @@
+// 1. Initialize Database
+use zen_class_db;
+
+// 2. Clear existing data to ensure a clean run
+db.users.drop();
+db.codekata.drop();
+db.attendance.drop();
+db.topics.drop();
+db.tasks.drop();
+db.company_drives.drop();
+db.mentors.drop();
+
+// 3. Insert Data into Collections
+db.users.insertMany([
+  { user_id: 1, name: "Suresh", email: "suresh@gmail.com" },
+  { user_id: 2, name: "Priya", email: "priya@gmail.com" },
+  { user_id: 3, name: "Anand", email: "anand@gmail.com" },
+  { user_id: 4, name: "Meera", email: "meera@gmail.com" }
+]);
+
+db.codekata.insertMany([
+  { user_id: 1, problems_solved: 120 },
+  { user_id: 2, problems_solved: 85 },
+  { user_id: 3, problems_solved: 210 },
+  { user_id: 4, problems_solved: 45 }
+]);
+
+db.mentors.insertMany([
+  { mentor_id: 1, name: "Mentor Ragav", mentee_count: 25 },
+  { mentor_id: 2, name: "Mentor Zen", mentee_count: 12 },
+  { mentor_id: 3, name: "Mentor Maria", mentee_count: 18 }
+]);
+
+db.topics.insertMany([
+  { topic_id: 101, topic_name: "HTML & CSS", date: ISODate("2020-10-05") },
+  { topic_id: 102, topic_name: "JavaScript", date: ISODate("2020-10-15") },
+  { topic_id: 103, topic_name: "React JS", date: ISODate("2020-10-25") },
+  { topic_id: 104, topic_name: "Node JS", date: ISODate("2020-11-02") }
+]);
+
+db.tasks.insertMany([
+  { task_id: 1, topic_id: 101, user_id: 1, name: "Portfolio", submitted: true, date: ISODate("2020-10-07") },
+  { task_id: 2, topic_id: 102, user_id: 2, name: "JS Logic", submitted: false, date: ISODate("2020-10-18") },
+  { task_id: 3, topic_id: 103, user_id: 3, name: "React CRUD", submitted: true, date: ISODate("2020-10-28") },
+  { task_id: 4, topic_id: 103, user_id: 4, name: "React CRUD", submitted: false, date: ISODate("2020-10-28") }
+]);
+
+db.company_drives.insertMany([
+  { drive_id: 1, company: "Google", drive_date: ISODate("2020-10-10"), appeared_students: [1, 2] },
+  { drive_id: 2, company: "Amazon", drive_date: ISODate("2020-10-20"), appeared_students: [1, 3, 4] },
+  { drive_id: 3, company: "TCS", drive_date: ISODate("2020-10-28"), appeared_students: [2, 3] },
+  { drive_id: 4, company: "Zoho", drive_date: ISODate("2020-11-05"), appeared_students: [1] }
+]);
+
+db.attendance.insertMany([
+  { user_id: 1, date: ISODate("2020-10-20"), status: "present" },
+  { user_id: 2, date: ISODate("2020-10-20"), status: "absent" },
+  { user_id: 4, date: ISODate("2020-10-28"), status: "absent" }
+]);
+
+// ---------------------------------------------------------
+// 4. Run Requirement Queries
+// ---------------------------------------------------------
+
+print("--- 1. Topics and Tasks taught in October ---");
+db.topics.aggregate([
+  { $match: { date: { $gte: ISODate("2020-10-01"), $lte: ISODate("2020-10-31") } } },
+  { $lookup: { from: "tasks", localField: "topic_id", foreignField: "topic_id", as: "associated_tasks" } }
+]).forEach(printjson);
+
+print("--- 2. Company drives between 15-Oct-2020 and 31-Oct-2020 ---");
+db.company_drives.find({
+  drive_date: { $gte: ISODate("2020-10-15"), $lte: ISODate("2020-10-31") }
+}).forEach(printjson);
+
+print("--- 3. Company drives and students who appeared ---");
+db.company_drives.aggregate([
+  { $lookup: { from: "users", localField: "appeared_students", foreignField: "user_id", as: "student_info" } },
+  { $project: { company: 1, "student_info.name": 1, drive_date: 1 } }
+]).forEach(printjson);
+
+print("--- 4. Problems solved by users in Codekata ---");
+db.users.aggregate([
+  { $lookup: { from: "codekata", localField: "user_id", foreignField: "user_id", as: "score" } },
+  { $project: { name: 1, solved: { $arrayElemAt: ["$score.problems_solved", 0] } } }
+]).forEach(printjson);
+
+print("--- 5. Mentors with more than 15 mentees ---");
+db.mentors.find({ mentee_count: { $gt: 15 } }).forEach(printjson);
+
+print("--- 6. Count of users absent AND task not submitted (15-Oct to 31-Oct) ---");
+db.attendance.aggregate([
+  { $match: { date: { $gte: ISODate("2020-10-15"), $lte: ISODate("2020-10-31") }, status: "absent" } },
+  { $lookup: { from: "tasks", localField: "user_id", foreignField: "user_id", as: "task_data" } },
+  { $match: { "task_data.submitted": false } },
+  { $count: "count_of_absent_and_no_submission" }
+]).forEach(printjson);
